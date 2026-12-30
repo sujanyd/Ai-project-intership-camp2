@@ -272,3 +272,69 @@ def test_multimodal_end_to_end_api(tmp_path: Path) -> None:
         assert "refund_flow.png" in ask_data["sources"]
         assert "refund_policy.txt" in ask_data["sources"]
         assert any(s["image_url"] == "/api/images/img-1" for s in ask_data["source_details"])
+
+
+def test_sync_selected_removes_deselected_documents(tmp_path: Path) -> None:
+    """Syncing a new selection must prune previously indexed files not in the new selection."""
+    raw_docs = tmp_path / "raw_docs"
+    raw_imgs = tmp_path / "raw_imgs"
+    txt_idx = tmp_path / "txt_idx"
+    img_idx = tmp_path / "img_idx"
+    for d in (raw_docs, raw_imgs, txt_idx, img_idx):
+        d.mkdir()
+
+    old_file = raw_docs / "hostel_feedback.txt"
+    old_file.write_text("Hostel feedback from 51 students about water and safety.", encoding="utf-8")
+
+    new_file = raw_docs / "nimbus_readme.txt"
+    new_file.write_text("Nimbus Retail sample data. Sample questions about refund policy.", encoding="utf-8")
+
+    settings = Settings(
+        raw_docs_dir=str(raw_docs),
+        raw_images_dir=str(raw_imgs),
+        index_dir=str(txt_idx),
+        image_index_dir=str(img_idx),
+        openai_api_key="test-key",
+        min_similarity_score=0.0,
+    )
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        class FakeTextEmbedder(Embedder):
+            def embed_texts(self, texts: list[str]) -> np.ndarray:
+                return np.array([[1.0, 0.0] for _ in texts], dtype=np.float32)
+
+        app.state.embedder = FakeTextEmbedder()
+        mock_drive = MagicMock()
+        app.state.drive_connector = mock_drive
+
+        # First sync: old hostel file
+        mock_drive.expand_selected_items.return_value = [
+            {"id": "old-1", "name": "hostel_feedback.txt", "mimeType": MIME_TXT, "category": "document"}
+        ]
+        mock_drive.download_file.return_value = DriveDocument(
+            doc_id="old-1",
+            file_name="hostel_feedback.txt",
+            mime_type=MIME_TXT,
+            local_path=old_file,
+            category="document",
+        )
+        res1 = client.post("/api/sync-selected", json={"item_ids": ["old-1"], "access_token": "tok"})
+        assert res1.status_code == 200
+        assert app.state.vector_store.get_indexed_doc_manifest() == {"old-1": None}
+
+        # Second sync: user selects ONLY nimbus_readme.txt
+        mock_drive.expand_selected_items.return_value = [
+            {"id": "new-1", "name": "nimbus_readme.txt", "mimeType": MIME_TXT, "category": "document"}
+        ]
+        mock_drive.download_file.return_value = DriveDocument(
+            doc_id="new-1",
+            file_name="nimbus_readme.txt",
+            mime_type=MIME_TXT,
+            local_path=new_file,
+            category="document",
+        )
+        res2 = client.post("/api/sync-selected", json={"item_ids": ["new-1"], "access_token": "tok"})
+        assert res2.status_code == 200
+        assert app.state.vector_store.get_indexed_doc_manifest() == {"new-1": None}
+        assert res2.json()["total_chunks_in_index"] == 1

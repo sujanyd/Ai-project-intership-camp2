@@ -273,8 +273,13 @@ def sync_selected_items(
     except DriveConnectorError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
-    doc_manifest = vector_store.get_indexed_doc_manifest() if payload.incremental else {}
-    img_manifest = image_store.get_indexed_image_manifest() if payload.incremental else {}
+    all_indexed_docs = vector_store.get_indexed_doc_manifest()
+    all_indexed_imgs = image_store.get_indexed_image_manifest()
+    doc_manifest = all_indexed_docs if payload.incremental else {}
+    img_manifest = all_indexed_imgs if payload.incremental else {}
+    selected_ids = {meta["id"] for meta in expanded}
+    removed_text_doc_ids = set(all_indexed_docs.keys()) - selected_ids
+    removed_image_ids = set(all_indexed_imgs.keys()) - selected_ids
 
     docs_downloaded = 0
     images_downloaded = 0
@@ -339,21 +344,21 @@ def sync_selected_items(
 
     embeddings_generated = 0
     try:
-        if new_text_chunks:
+        if new_text_chunks or updated_text_doc_ids or removed_text_doc_ids:
             text_embeddings = embedder.embed_texts([c.text for c in new_text_chunks])
             vector_store.upsert_chunks(
                 chunks=new_text_chunks,
                 embeddings=text_embeddings,
-                remove_doc_ids=updated_text_doc_ids,
+                remove_doc_ids=updated_text_doc_ids | removed_text_doc_ids,
             )
             embeddings_generated += len(new_text_chunks)
 
-        if new_processed_images:
+        if new_processed_images or updated_image_ids or removed_image_ids:
             img_embeddings = image_embedder.embed_images([img.local_path for img in new_processed_images])
             image_store.upsert_images(
                 images=new_processed_images,
                 embeddings=img_embeddings,
-                remove_file_ids=updated_image_ids,
+                remove_file_ids=updated_image_ids | removed_image_ids,
             )
             embeddings_generated += len(new_processed_images)
     except (EmbedderError, ImageEmbedderError, VectorStoreError, ImageStoreError) as exc:
