@@ -4,6 +4,10 @@ A full-stack Multimodal Retrieval-Augmented Generation (RAG) platform built with
 
 It lets users connect their Google Drive visually (like macOS Finder), select individual files, multiple files, or nested folders (including Shared Drives), synchronize both documents (PDF, Google Docs, TXT) and images (JPG, JPEG, PNG, WEBP, GIF, BMP, TIFF), and ask questions grounded in both text and visual evidence.
 
+## Demo Video
+
+- [Watch Demo Video (Google Drive)](https://drive.google.com/file/d/1Yo0aDUh_zJ4lxG1uIlEpdPGoCh-tS8vp/view?usp=sharing)
+
 ---
 
 ## Architecture
