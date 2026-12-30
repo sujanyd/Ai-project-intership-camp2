@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Highwatch AI – Multimodal Google Drive RAG</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <h1>Highwatch AI</h1>
+        <span class="subtitle">Multimodal Google Drive RAG</span>
+      </div>
+      <div class="index-badges" id="indexStats">
+        <span class="badge" id="statDocs">Docs: 0</span>
+        <span class="badge" id="statChunks">Chunks: 0</span>
+        <span class="badge" id="statImages">Images: 0</span>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <!-- Left Sidebar: Drive Connection, Selection & Sync -->
+      <aside class="sidebar">
+        <section class="card">
+          <div class="card-header">
+            <h2>Google Drive</h2>
+            <span class="status-pill disconnected" id="driveStatus">Disconnected</span>
+          </div>
+          <p class="hint" id="pickerConfigHint" hidden>
+            Set <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_API_KEY</code> in <code>.env</code> to enable Google Picker.
+          </p>
+          <div class="button-row">
+            <button type="button" class="btn btn-primary" id="connectDriveBtn">Connect Google Drive</button>
+            <button type="button" class="btn btn-secondary" id="openPickerBtn" disabled>Open Google Picker</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Selected Files (<span id="selectedCount">0</span>)</h2>
+            <div class="inline-actions">
+              <button type="button" class="btn-link" id="selectMoreBtn" disabled>Select more</button>
+              <button type="button" class="btn-link danger" id="clearSelectionBtn" disabled>Clear</button>
+            </div>
+          </div>
+
+          <ul class="selected-list" id="selectedList">
+            <li class="empty-state">No files selected yet. Connect Google Drive and pick files or folders.</li>
+          </ul>
+
+          <div class="button-row">
+            <button type="button" class="btn btn-primary full-width" id="syncSelectedBtn" disabled>
+              Sync Selected Files
+            </button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Sync Progress</h2>
+            <span class="status-pill neutral" id="syncStatePill">Idle</span>
+          </div>
+          <dl class="metrics-grid">
+            <div class="metric">
+              <dt>Total Selected</dt>
+              <dd id="mTotalSelected">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Docs Downloaded</dt>
+              <dd id="mDocsDownloaded">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Images Downloaded</dt>
+              <dd id="mImagesDownloaded">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Docs Processed</dt>
+              <dd id="mDocsProcessed">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Images Processed</dt>
+              <dd id="mImagesProcessed">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Chunks Created</dt>
+              <dd id="mChunksCreated">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Embeddings</dt>
+              <dd id="mEmbeddings">0</dd>
+            </div>
+            <div class="metric">
+              <dt>Failures</dt>
+              <dd id="mFailures">0</dd>
+            </div>
+          </dl>
+          <p class="error-text" id="syncErrors" hidden></p>
+        </section>
+      </aside>
+
+      <!-- Right Main Area: Multimodal Chat & Image Search -->
+      <section class="chat-panel card">
+        <div class="card-header">
+          <h2>Multimodal Assistant</h2>
+          <div class="mode-switch" role="group" aria-label="Query mode">
+            <button type="button" class="mode-btn active" data-mode="ask" id="modeAskBtn">Ask AI (Docs + Images)</button>
+            <button type="button" class="mode-btn" data-mode="images" id="modeImagesBtn">Search Images</button>
+          </div>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+          <div class="message assistant">
+            <p>
+              Ask questions about your synced Google Drive documents and images, or switch to
+              <strong>Search Images</strong> to find screenshots, diagrams, and photos by description.
+            </p>
+          </div>
+        </div>
+
+        <form class="chat-form" id="chatForm">
+          <input
+            type="text"
+            id="queryInput"
+            placeholder="Ask about your documents, diagrams, screenshots, or search for an image..."
+            autocomplete="off"
+            required
+          />
+          <button type="submit" class="btn btn-primary" id="sendQueryBtn">Send</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
