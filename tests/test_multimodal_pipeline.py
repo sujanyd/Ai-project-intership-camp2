@@ -338,3 +338,65 @@ def test_sync_selected_removes_deselected_documents(tmp_path: Path) -> None:
         assert res2.status_code == 200
         assert app.state.vector_store.get_indexed_doc_manifest() == {"new-1": None}
         assert res2.json()["total_chunks_in_index"] == 1
+
+
+def test_ask_broad_query_falls_back_when_threshold_filters_all(tmp_path: Path) -> None:
+    """Broad questions like 'what is inside this file' should still retrieve top-K chunks."""
+    raw_docs = tmp_path / "raw_docs"
+    txt_idx = tmp_path / "txt_idx"
+    img_idx = tmp_path / "img_idx"
+    for d in (raw_docs, txt_idx, img_idx):
+        d.mkdir()
+
+    readme = raw_docs / "README.txt"
+    readme.write_text("Nimbus Retail sample data with compliance and leave policies.", encoding="utf-8")
+
+    settings = Settings(
+        raw_docs_dir=str(raw_docs),
+        index_dir=str(txt_idx),
+        image_index_dir=str(img_idx),
+        openai_api_key="test-key",
+        min_similarity_score=0.95,  # intentionally high so initial search returns 0
+    )
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        class OrthogonalEmbedder(Embedder):
+            def embed_texts(self, texts: list[str]) -> np.ndarray:
+                vecs = []
+                for t in texts:
+                    if "what is inside" in t.lower():
+                        vecs.append(np.array([0.0, 1.0], dtype=np.float32))
+                    else:
+                        vecs.append(np.array([1.0, 0.0], dtype=np.float32))
+                return np.vstack(vecs)
+
+        app.state.embedder = OrthogonalEmbedder()
+        mock_drive = MagicMock()
+        mock_drive.expand_selected_items.return_value = [
+            {"id": "readme-1", "name": "README.txt", "mimeType": MIME_TXT, "category": "document"}
+        ]
+        mock_drive.download_file.return_value = DriveDocument(
+            doc_id="readme-1",
+            file_name="README.txt",
+            mime_type=MIME_TXT,
+            local_path=readme,
+            category="document",
+        )
+        app.state.drive_connector = mock_drive
+
+        mock_openai = MagicMock()
+        mock_openai.chat.completions.create.return_value = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="The file contains Nimbus Retail sample data.")
+                )
+            ]
+        )
+        app.state.answer_generator._client = mock_openai
+
+        assert client.post("/api/sync-selected", json={"item_ids": ["readme-1"]}).status_code == 200
+        ask_res = client.post("/ask", json={"query": "what is inside this file"})
+        assert ask_res.status_code == 200
+        assert "Nimbus Retail" in ask_res.json()["answer"]
+        assert ask_res.json()["sources"] == ["README.txt"]

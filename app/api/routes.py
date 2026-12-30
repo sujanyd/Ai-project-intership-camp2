@@ -552,6 +552,15 @@ def ask_question(
                 min_score=settings.min_similarity_score,
                 file_name_filter=payload.file_name,
             )
+            # Fall back to top-K nearest chunks when strict threshold filters everything out
+            # (e.g. broad summary queries like "what is inside this file?").
+            if not text_results:
+                text_results = vector_store.search(
+                    query_embedding=query_embedding,
+                    top_k=top_k,
+                    min_score=-1.0,
+                    file_name_filter=payload.file_name,
+                )
 
         image_results: list[ImageSearchResult] = []
         seen_image_ids: set[str] = set()
